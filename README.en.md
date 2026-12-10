@@ -157,6 +157,13 @@ Inside any session: **`Ctrl+]`** goes back to the menu without killing the agent
 
 ## Changelog
 
+### Unreleased
+
+- New sessions initially select the server's default agent. The installer preserves an existing default agent and configured executable paths.
+- The installer uses lockfile versions, displays build errors, and backs up and updates `.env` after a successful build. The minimum Node.js version is 20, as required by the dependencies.
+- Use `-p` to install without a terminal and add `-y` to start the service afterwards. Users without access to `/usr/local/bin` can use `~/.local/bin` or set `RCC_BIN_DIR`.
+- The service supports a configurable listen address and reports successful startup once it is listening. PID and log files are stored per user in `~/.rcc`.
+
 ### 2026-10-27
 
 - **Session history**: Codex data directories under the home directory are detected automatically, so history shows up even when a wrapper command sets its own `CODEX_HOME` and `~/.rcc/agent.env` doesn't configure it; same for the web UI and `rcc-tui`

@@ -25,15 +25,20 @@ set -- ${ARGS[@]+"${ARGS[@]}"}
 while getopts "u:p:P:L:syh" opt 2>/dev/null; do
   case $opt in
     u) _USER="$OPTARG" ;;
-    p) _PASS="$OPTARG" ;;
+    p) _PASS="$OPTARG"; NON_INTERACTIVE=1 ;;
     P) _PORT="$OPTARG" ;;
     L) _LANG="$OPTARG" ;;
     s) _SANDBOX=1 ;;
     y) _YES=1 ;;
     h) _HELP=1 ;;
-    *) ;;
+    *) echo "Invalid or incomplete option. Run bash install.sh -h." >&2; exit 2 ;;
   esac
 done
+shift "$((OPTIND - 1))"
+if (( $# )); then
+  echo "Unexpected argument: $1. Run bash install.sh -h." >&2
+  exit 2
+fi
 
 # ── 界面语言：-L/--lang > RCC_LANG > ~/.rcc/lang > 中文 ──────────────────────
 rcc_norm_lang() { case "$1" in [Ee][Nn]*) echo en ;; [Zz][Hh]*) echo zh ;; esac; }
@@ -55,7 +60,7 @@ if [[ "$_HELP" == "1" ]]; then
   echo "    -P <port>       $(L '监听端口（默认: 8310）' 'listen port (default: 8310)')"
   echo "    -L, --lang <zh|en>  $(L '界面语言（默认: zh，也可用 RCC_LANG 环境变量）' 'UI language (default: zh; RCC_LANG also works)')"
   echo "    -s              $(L '启用 IS_SANDBOX 危险模式' 'enable IS_SANDBOX dangerous mode')"
-  echo "    -y              $(L '自动确认所有提示（CI/脚本模式）' 'auto-confirm all prompts (CI/script mode)')"
+  echo "    -y              $(L '非交互安装并启动服务' 'install and start the service without prompts')"
   echo "    -h              $(L '显示此帮助' 'show this help')"
   echo ""
   echo "  $(L '示例（非交互一键安装）:' 'Example (non-interactive install):')"
@@ -66,7 +71,11 @@ if [[ "$_HELP" == "1" ]]; then
 fi
 
 # 传入密码则进入非交互模式
-[[ -n "$_PASS" || "$_YES" == "1" ]] && NON_INTERACTIVE=1
+[[ "$_YES" == "1" ]] && NON_INTERACTIVE=1
+if [[ "$NON_INTERACTIVE" == "0" && ! -t 0 ]]; then
+  echo "$(L '交互安装需要终端，脚本环境请传 -p，需立即启动时再加 -y。' 'Interactive setup needs a terminal. Pass -p for unattended setup and add -y to start the service.')" >&2
+  exit 2
+fi
 
 W=$(tput cols 2>/dev/null || echo 80)
 HR=$(printf '%0.s─' $(seq 1 $W))
@@ -128,7 +137,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -f "$SCRIPT_DIR/.env" ]]; then
   set -a
   # shellcheck disable=SC1090
-  source <(grep -E '^[A-Z_]+=.*' "$SCRIPT_DIR/.env")
+  source <(grep -E '^[[:blank:]]*(export[[:blank:]]+)?[A-Z_][A-Z0-9_]*=' "$SCRIPT_DIR/.env")
   set +a
 fi
 
@@ -136,17 +145,17 @@ fi
 step "$(L '检查运行环境' 'Checking environment')"
 
 # Node.js
-if ! command -v node &>/dev/null; then err "$(L '未找到 Node.js，请先安装 Node.js >= v18' 'Node.js not found; install Node.js >= v18 first')"; fi
+if ! command -v node &>/dev/null; then err "$(L '未找到 Node.js，请先安装 Node.js >= v20' 'Node.js not found; install Node.js >= v20 first')"; fi
 NODE_VER=$(node --version)
 NODE_MAJOR=$(echo "$NODE_VER" | sed 's/v\([0-9]*\).*/\1/')
-[[ "$NODE_MAJOR" -ge 18 ]] || err "$(L "Node.js 版本过低 ($NODE_VER)，需要 >= v18" "Node.js $NODE_VER is too old, >= v18 required")"
+[[ "$NODE_MAJOR" -ge 20 ]] || err "$(L "Node.js 版本过低 ($NODE_VER)，需要 >= v20" "Node.js $NODE_VER is too old, >= v20 required")"
 ok "Node.js $NODE_VER"
 
 # npm
 command -v npm &>/dev/null || err "$(L '未找到 npm' 'npm not found')"
 ok "npm $(npm --version)"
 
-# g++（node-pty-prebuilt-multiarch 使用预编译二进制，通常不需要 g++）
+# node-pty 缺少平台预编译产物时才需要本地编译。
 if command -v g++ &>/dev/null; then
   ok "g++ $(g++ --version | head -1 | grep -oP '\d+\.\d+\.\d+' | head -1)"
 else
@@ -232,8 +241,6 @@ if [[ "$NON_INTERACTIVE" == "1" ]]; then
   RC_PASS="${_PASS:-${RC_PASS:-}}"
   PORT="${_PORT:-${PORT:-8310}}"
   [[ -z "$RC_PASS" ]] && err "$(L '非交互模式必须提供密码: -p <password>' 'Non-interactive mode requires a password: -p <password>')"
-  [[ "$PORT" =~ ^[0-9]+$ && "$PORT" -ge 1024 && "$PORT" -le 65535 ]] || err "$(L "端口号无效: $PORT" "Invalid port: $PORT")"
-  ok "$(L "用户名: $RC_USER  端口: $PORT" "Username: $RC_USER  Port: $PORT")"
 else
   echo -e "  ${GRAY}$(L '配置 Web 界面的登录账号和监听端口，安装完成后用此账号登录浏览器界面。' 'Set the Web UI login and listen port; use this account to sign in from the browser.')${R}\n"
 
@@ -249,11 +256,11 @@ else
   done
 
   PORT=$(input "${_PORT:-${PORT:-8310}}" "$(L '监听端口（浏览器访问 http://<IP>:<端口>）' 'Listen port (browse to http://<IP>:<port>)')")
-  [[ "$PORT" =~ ^[0-9]+$ && "$PORT" -ge 1024 && "$PORT" -le 65535 ]] || err "$(L "端口号无效: $PORT" "Invalid port: $PORT")"
-
-  echo ""
-  ok "$(L "配置完成：用户名 ${RC_USER}，端口 ${PORT}" "Configured: username ${RC_USER}, port ${PORT}")"
 fi
+[[ "$PORT" =~ ^[0-9]{1,5}$ ]] && (( 10#$PORT >= 1024 && 10#$PORT <= 65535 )) ||
+  err "$(L "端口号无效: $PORT" "Invalid port: $PORT")"
+PORT=$((10#$PORT))
+ok "$(L "用户名: $RC_USER  端口: $PORT" "Username: $RC_USER  Port: $PORT")"
 
 # ── Step 5: Agent 代理配置 ───────────────────────────────────────────────────
 step "$(L '配置 Agent 代理' 'Configuring agent proxies')"
@@ -277,7 +284,43 @@ fi
 [[ -n "$CLAUDE_PROXY" ]] && ok "$(L 'Claude Code 代理已配置' 'Claude Code proxy configured')"
 [[ -z "$CODEX_PROXY" && -z "$CLAUDE_PROXY" ]] && info "$(L '未配置 Agent 代理' 'No agent proxy configured')"
 
-# ── Step 6: 写入 Agent 路径配置 ───────────────────────────────────────────────
+# ── Step 6: 安装依赖 ──────────────────────────────────────────────────────────
+step "$(L '安装依赖' 'Installing dependencies')"
+
+echo -e "  ${GRAY}$(L '安装服务端依赖（必要时编译 node-pty）...' 'Installing server dependencies (building node-pty if needed)...')${R}"
+install_server_dependencies() (
+  cd "$SCRIPT_DIR/server" || exit 1
+  # 生成的 Makefile 可能不引用含空格的 Node 头文件目录。
+  if [[ "$HOME" == *[[:space:]]* && -z "${npm_config_devdir:-${NPM_CONFIG_DEVDIR:-}}" &&
+    -z "${npm_config_nodedir:-${NPM_CONFIG_NODEDIR:-}}" ]]; then
+    headers="$(mktemp -d /tmp/remotecc-node-headers.XXXXXX)" || exit 1
+    trap 'rm -rf -- "$headers"' EXIT
+    export npm_config_devdir="$headers"
+  fi
+  npm ci --no-audit --no-fund --loglevel=warn
+)
+if ! install_server_dependencies; then
+  err "$(L '服务端依赖安装失败。请查看上方 npm 错误；编译 node-pty 需要 Python、make 和 C++ 编译器。' 'Server dependency installation failed. See npm output above; building node-pty needs Python, make and a C++ compiler.')"
+fi
+if ! (cd "$SCRIPT_DIR/server" && node -e 'require("node-pty")'); then
+  err "$(L 'node-pty 无法加载，请检查 Node.js 和本机编译环境。' 'node-pty could not load. Check Node.js and the local build environment.')"
+fi
+ok "$(L '服务端依赖完成' 'Server dependencies installed')"
+
+echo -e "  ${GRAY}$(L '安装前端依赖...' 'Installing frontend dependencies...')${R}"
+if ! (cd "$SCRIPT_DIR/client" && npm ci --include=dev --no-audit --no-fund --loglevel=warn); then
+  err "$(L '前端依赖安装失败，请查看上方 npm 错误。' 'Frontend dependency installation failed. See npm output above.')"
+fi
+
+# ── Step 7: 构建前端 ──────────────────────────────────────────────────────────
+step "$(L '构建前端' 'Building the frontend')"
+
+if ! (cd "$SCRIPT_DIR/client" && npm run build); then
+  err "$(L '前端构建失败，请查看上方错误。' 'Frontend build failed. See the output above.')"
+fi
+ok "$(L '前端已构建 → client/dist/' 'Frontend built → client/dist/')"
+
+# ── Step 8: 写入配置 ──────────────────────────────────────────────────────────
 step "$(L '写入配置' 'Writing configuration')"
 
 DEFAULT_AGENT="${RCC_AGENT:-}"
@@ -287,23 +330,20 @@ if [[ -z "$DEFAULT_AGENT" ]]; then
 fi
 
 ENV_FILE="$SCRIPT_DIR/.env"
-# rcc-server 用 source 加载 .env：含特殊字符的值用单引号包裹，避免密码里的空格、$、反引号被 shell 解释
 envq() {
   if [[ "$1" =~ ^[A-Za-z0-9_./:@,+=%-]*$ ]]; then printf '%s' "$1"
   else printf "'%s'" "${1//\'/\'\\\'\'}"; fi
 }
-# 重装时保留用户手动加的其他配置（GROK_BIN、CODEX_HOME、FS_ROOTS 等）：先备份，再把非托管行追加回去
-MANAGED_ENV_KEYS='RC_USER|RC_PASS|PORT|RCC_AGENT|CLAUDE_BIN|CODEX_BIN|CLAUDE_PROXY|CODEX_PROXY|AGENT_NO_PROXY|IS_SANDBOX'
-PRESERVED_ENV=""
-if [[ -f "$ENV_FILE" ]]; then
-  cp -p "$ENV_FILE" "$ENV_FILE.bak" 2>/dev/null && chmod 600 "$ENV_FILE.bak" 2>/dev/null
-  PRESERVED_ENV="$(grep -Ev "^[[:space:]]*(#|$)|^[[:space:]]*(export[[:space:]]+)?($MANAGED_ENV_KEYS)=" "$ENV_FILE" || true)"
-fi
-cat > "$ENV_FILE" << EOF
-# $(L 'RemoteCC 环境配置（由 install.sh 生成' 'RemoteCC environment (generated by install.sh') $(date '+%Y-%m-%d %H:%M')$(L '）' ')')
+MANAGED_ENV_KEYS='RC_USER|RC_PASS|PORT|RCC_BIND_HOST|RCC_AGENT|CLAUDE_BIN|CODEX_BIN|CLAUDE_PROXY|CODEX_PROXY|AGENT_NO_PROXY|IS_SANDBOX'
+ENV_STAGE="$(mktemp -d "$SCRIPT_DIR/.remotecc-env.XXXXXX")"
+trap 'unlink "$ENV_STAGE/config" 2>/dev/null || true; unlink "$ENV_STAGE/backup" 2>/dev/null || true; rmdir "$ENV_STAGE"' EXIT
+(
+  cat << EOF
+# $(L 'RemoteCC 环境配置' 'RemoteCC environment')
 RC_USER=$(envq "$RC_USER")
 RC_PASS=$(envq "$RC_PASS")
 PORT=$(envq "$PORT")
+RCC_BIND_HOST=$(envq "${RCC_BIND_HOST:-}")
 RCC_AGENT=$(envq "$DEFAULT_AGENT")
 CLAUDE_BIN=$(envq "$CLAUDE_BIN")
 CODEX_BIN=$(envq "$CODEX_BIN")
@@ -312,157 +352,72 @@ CODEX_PROXY=$(envq "$CODEX_PROXY")
 AGENT_NO_PROXY=$(envq "$AGENT_NO_PROXY")
 ${IS_SANDBOX_FLAG:+IS_SANDBOX=1}
 EOF
-if [[ -n "$PRESERVED_ENV" ]]; then
-  printf '# %s\n%s\n' "$(L '以下为保留的自定义配置' 'Preserved custom settings')" "$PRESERVED_ENV" >> "$ENV_FILE"
-fi
-chmod 600 "$ENV_FILE"
-ok "$(L '.env 已生成（权限 600）' '.env written (mode 600)')"
-
-# ── Step 7: 安装依赖 ──────────────────────────────────────────────────────────
-step "$(L '安装依赖' 'Installing dependencies')"
-
-echo -e "  ${GRAY}$(L '安装服务端依赖（含 node-pty 原生编译）...' 'Installing server dependencies (including native node-pty)...')${R}"
-
-# node-gyp 编译原生模块时使用 ~/.cache/node-gyp/<ver>/include/node/common.gypi，
-# 该缓存由 node-gyp 从 node 安装目录复制而来。
-# 策略：
-#   1. 清除旧缓存（避免缓存里残留的 gnu++20 干扰）
-#   2. patch node 安装目录的 common.gypi（gcc<10 不支持 gnu++20，需改为 gnu++2a）
-#   3. npm install（node-gyp 重建缓存时会复制 patch 后的版本，从而正常编译）
-#   4. 还原 node 安装目录的 common.gypi
-NODE_VER_FULL=$(node -e "process.stdout.write(process.version.slice(1))")
-NODE_GYP_CACHE="$HOME/.cache/node-gyp/${NODE_VER_FULL}"
-if [[ -d "$NODE_GYP_CACHE" ]]; then
-  info "$(L "清除 node-gyp 旧缓存 $NODE_GYP_CACHE ..." "Clearing old node-gyp cache $NODE_GYP_CACHE ...")"
-  rm -rf "$NODE_GYP_CACHE"
-fi
-
-COMMON_GYPI="$(node -e "process.stdout.write(require('path').join(process.execPath,'../../include/node/common.gypi'))")"
-PATCHED=false
-GPP_MAJOR=""
-if command -v g++ &>/dev/null; then
-  GPP_MAJOR=$(g++ -dumpversion 2>/dev/null | cut -d. -f1 || true)
-fi
-
-restore_common_gypi() {
-  if [[ "$PATCHED" == "true" && -f "${COMMON_GYPI}.rcc_bak" ]]; then
-    mv "${COMMON_GYPI}.rcc_bak" "$COMMON_GYPI"
+  if [[ -f "$ENV_FILE" ]]; then
+    printf '\n# %s\n' "$(L '保留的自定义配置' 'Preserved custom settings')"
+    grep -Ev "^[[:space:]]*(#|$)|^[[:space:]]*(export[[:space:]]+)?($MANAGED_ENV_KEYS)=" "$ENV_FILE" || [[ "$?" == "1" ]]
   fi
-}
-
-patch_gypi_std() {
-  local file="$1"
-  [[ -f "$file" ]] || return 0
-  sed -i 's/gnu++20/gnu++2a/g' "$file"
-}
-
-ensure_node_gyp_cache() {
-  local node_gyp_js=""
-  local p
-  for p in \
-    "$(npm root -g 2>/dev/null)/npm/node_modules/node-gyp/bin/node-gyp.js" \
-    "$(dirname "$(dirname "$(command -v npm)")")/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js"; do
-    if [[ -f "$p" ]]; then
-      node_gyp_js="$p"
-      break
-    fi
-  done
-  [[ -n "$node_gyp_js" ]] || return 0
-  node "$node_gyp_js" install --target="$NODE_VER_FULL" >/dev/null 2>&1 || return 0
-}
-
-if [[ -n "$GPP_MAJOR" && "$GPP_MAJOR" -lt 10 ]]; then
-  if [[ -f "${COMMON_GYPI}.rcc_bak" ]]; then
-    info "$(L '恢复上次安装遗留的 common.gypi 备份 ...' 'Restoring the common.gypi backup left by a previous install ...')"
-    mv "${COMMON_GYPI}.rcc_bak" "$COMMON_GYPI"
-  fi
-  if [[ -f "$COMMON_GYPI" ]] && grep -q "gnu++20" "$COMMON_GYPI" 2>/dev/null; then
-    info "$(L "gcc $GPP_MAJOR 不支持 gnu++20，临时 patch node 安装目录 common.gypi ..." "gcc $GPP_MAJOR lacks gnu++20, temporarily patching common.gypi in the node install ...")"
-    cp "$COMMON_GYPI" "${COMMON_GYPI}.rcc_bak"
-    patch_gypi_std "$COMMON_GYPI"
-    PATCHED=true
-  fi
-  ensure_node_gyp_cache
-  patch_gypi_std "$NODE_GYP_CACHE/include/node/common.gypi"
+) > "$ENV_STAGE/config"
+chmod 600 "$ENV_STAGE/config"
+if [[ -f "$ENV_FILE" ]]; then
+  install -m 600 "$ENV_FILE" "$ENV_STAGE/backup"
+  mv -f "$ENV_STAGE/backup" "$ENV_FILE.bak"
 fi
-
-trap restore_common_gypi EXIT
-(cd "$SCRIPT_DIR/server" && npm install --loglevel=warn 2>&1 | tail -2)
-restore_common_gypi
+mv -f "$ENV_STAGE/config" "$ENV_FILE"
+rmdir "$ENV_STAGE"
 trap - EXIT
-
-if ! node -e "require('$SCRIPT_DIR/server/node_modules/node-pty')" 2>/dev/null; then
-  err "$(L 'node-pty 编译失败。请确认 g++ 已安装：' 'node-pty failed to build. Make sure g++ is installed:')\n  CentOS: yum install gcc-c++\n  Ubuntu: apt install g++ build-essential"
-fi
-ok "$(L '服务端依赖完成' 'Server dependencies installed')"
-
-echo -e "  ${GRAY}$(L '安装前端依赖...' 'Installing frontend dependencies...')${R}"
-(cd "$SCRIPT_DIR/client" && npm install --loglevel=warn 2>&1 | tail -2)
-ok "$(L '前端依赖完成' 'Frontend dependencies installed')"
-
-# ── Step 8: 构建前端 ──────────────────────────────────────────────────────────
-step "$(L '构建前端' 'Building the frontend')"
-
-(cd "$SCRIPT_DIR/client" && npm run build 2>&1 | tail -3)
-ok "$(L '前端已构建 → client/dist/' 'Frontend built → client/dist/')"
+ok "$(L '.env 已生成（权限 600）' '.env written (mode 600)')"
 
 # ── Step 9: 安装命令行工具 ────────────────────────────────────────────────────
 step "$(L '安装命令行工具' 'Installing command-line tools')"
 
-BIN_DIR="/usr/local/bin"
+BIN_DIR="${RCC_BIN_DIR:-/usr/local/bin}"
+if [[ -z "${RCC_BIN_DIR:-}" && ! -w "$BIN_DIR" ]]; then
+  BIN_DIR="$HOME/.local/bin"
+fi
+mkdir -p -- "$BIN_DIR" || err "$(L "无法创建命令目录 $BIN_DIR" "Cannot create CLI directory $BIN_DIR")"
 for tool in remotecc rcc-tui rcc-server; do
   src="$SCRIPT_DIR/$tool"
-  [[ -f "$src" ]] || continue
-  chmod +x "$src"
-  if ln -sf "$src" "$BIN_DIR/$tool" 2>/dev/null; then
+  target="$BIN_DIR/$tool"
+  [[ -x "$src" ]] || err "$(L "命令文件不存在或不可执行：$src" "CLI missing or not executable: $src")"
+  if [[ -e "$target" && ! -L "$target" ]]; then
+    warn "$(L "保留已有文件 $target" "Keeping existing file $target")"
+  elif ln -sfn -- "$src" "$target"; then
     ok "$tool → $BIN_DIR/$tool"
   else
-    warn "$(L "无法写入 $BIN_DIR，跳过 $tool（可手动 ln -s $src $BIN_DIR/$tool）" "Cannot write to $BIN_DIR, skipping $tool (link it manually: ln -s $src $BIN_DIR/$tool)")"
+    err "$(L "无法注册命令 $target" "Cannot register $target")"
   fi
 done
-
-# 更新 rcc-server 脚本里的项目路径
-sed -i "s|RCC_DIR=\"/paddle/project/local_tools/remote_cc\"|RCC_DIR=\"$SCRIPT_DIR\"|g" \
-  "$SCRIPT_DIR/rcc-server" 2>/dev/null || true
+case ":$PATH:" in
+  *":$BIN_DIR:"*) ;;
+  *) info "$(L "请将 $BIN_DIR 加入 PATH 后使用命令行工具。" "Add $BIN_DIR to PATH to use the CLI tools.")" ;;
+esac
 
 # ── Step 10: 启动服务 ─────────────────────────────────────────────────────────
 step "$(L '启动服务' 'Starting the service')"
 
-if [[ "$NON_INTERACTIVE" == "1" && "$_YES" == "1" ]] || confirm "y" "$(L '现在启动 RemoteCC 服务?' 'Start the RemoteCC service now?')"; then
-  # 用 rcc-server stop 正确停止 watchdog + node（同时清 pid 文件）
-  bash "$SCRIPT_DIR/rcc-server" stop 2>/dev/null || true
-  # 额外等待 node 进程彻底消失，防止 lock 文件残留
-  for _i in $(seq 1 15); do
-    pgrep -f "$SCRIPT_DIR/server/(proxy|index)\.js" &>/dev/null || break; sleep 0.3
-  done
-  rm -f "$HOME/.rcc/local.token" "$HOME/.rcc/server.lock"
-
-  # 通过 rcc-server start 启动（带 watchdog，读取 .env 配置）
-  bash "$SCRIPT_DIR/rcc-server" start
-
-  # 以 local.token 出现作为"服务就绪"的判断依据，等待最多 5s
-  for _i in $(seq 1 10); do
-    sleep 0.5
-    [[ -f "$HOME/.rcc/local.token" ]] && break
-  done
-
-  if [[ -f "$HOME/.rcc/local.token" ]]; then
-    ok "$(L "服务已启动（端口 $PORT）" "Service started (port $PORT)")"
-  else
-    err "$(L '服务启动失败，查看日志: cat /tmp/rcc.log' 'Service failed to start; see the log: cat /tmp/rcc.log')"
-  fi
+if [[ "$_YES" == "1" ]] || { [[ "$NON_INTERACTIVE" == "0" ]] && confirm "y" "$(L '现在启动 RemoteCC 服务?' 'Start the RemoteCC service now?')"; }; then
+  "$SCRIPT_DIR/rcc-server" restart
+  ok "$(L "服务已启动（端口 $PORT）" "Service started (port $PORT)")"
 fi
 
 # ── 完成提示 ──────────────────────────────────────────────────────────────────
-IFACE_IP=$(ip route get 1.1.1.1 2>/dev/null | grep -oP 'src \K\S+' \
-  || hostname -I 2>/dev/null | awk '{print $1}' || echo "YOUR_IP")
-
 echo ""
 echo -e "  ${D}${HR}${R}"
 echo -e "\n  ${GREEN}${B}✓ $(L '部署完成！' 'Setup complete!')${R}\n"
 echo -e "  ${B}$(L 'Web 访问' 'Web access')${R}"
-echo -e "    $(L '本机:  ' 'Local:')    ${CYAN}http://localhost:${PORT}${R}"
-echo -e "    $(L '局域网:' 'LAN:  ')    ${CYAN}http://${IFACE_IP}:${PORT}${R}"
+if [[ -n "${RCC_BIND_HOST:-}" && "$RCC_BIND_HOST" != '0.0.0.0' && "$RCC_BIND_HOST" != '::' ]]; then
+  DISPLAY_HOST="$RCC_BIND_HOST"
+  [[ "$DISPLAY_HOST" == *:* ]] && DISPLAY_HOST="[$DISPLAY_HOST]"
+  echo -e "    ${CYAN}http://${DISPLAY_HOST}:${PORT}${R}"
+else
+  IFACE_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i=1; i<NF; i++) if ($i=="src") {print $(i+1); exit}}' || true)
+  [[ -n "$IFACE_IP" ]] || IFACE_IP=$(hostname -I 2>/dev/null | awk '{print $1}' || true)
+  echo -e "    $(L '本机:  ' 'Local:')    ${CYAN}http://localhost:${PORT}${R}"
+  if [[ -n "$IFACE_IP" ]]; then
+    [[ "$IFACE_IP" == *:* ]] && IFACE_IP="[$IFACE_IP]"
+    echo -e "    $(L '局域网:' 'LAN:  ')    ${CYAN}http://${IFACE_IP}:${PORT}${R}"
+  fi
+fi
 echo ""
 echo -e "  ${B}$(L '账号' 'Account')${R}  ${RC_USER} / ${D}$(L '(已配置)' '(configured)')${R}"
 echo ""

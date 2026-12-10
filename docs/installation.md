@@ -16,6 +16,8 @@ bash install.sh
 
 安装脚本会自动：检测环境、安装依赖、构建前端、注册命令行工具，并可选立即启动服务。
 
+使用 `bash install.sh -p <password>` 可在无终端的环境中安装。加 `-y` 会在安装后启动服务。命令默认注册到 `/usr/local/bin`，无写权限时使用 `~/.local/bin`，也可通过 `RCC_BIN_DIR` 指定目录。启动日志在 `~/.rcc/server.log`，可用 `rcc-server log` 查看。
+
 **界面语言**：安装向导、`rcc-tui` 和 `remotecc` 默认中文。
 
 ```bash
@@ -36,7 +38,7 @@ RCC_LANG=en bash install.sh        # 用环境变量，效果相同
 
 | 项目 | 要求 |
 |------|------|
-| Node.js | >= 18，推荐 v24 |
+| Node.js | >= 20，推荐 v24 |
 | 操作系统 | Linux / macOS |
 | Agent CLI | 至少安装一个：Claude Code（`npm install -g @anthropic-ai/claude-code`）、Codex（`npm install -g @openai/codex`）或 Grok |
 | 内存 | >= 512MB |
@@ -66,6 +68,7 @@ cd ../client && npm install && npm run build
 | `RC_PASS` | — | 登录密码（**必须设置**） |
 | `PORT` | `8310` | 监听端口 |
 | `RCC_BIND_HOST` | 所有接口 | 可选的监听地址，如 `127.0.0.1` |
+| `RCC_BIN_DIR` | `/usr/local/bin` | 安装时注册命令的目录。默认目录不可写时使用 `~/.local/bin` |
 | `RCC_AGENT` | `claude` | 新会话默认 Agent，如 `codex` |
 | `IS_SANDBOX` | — | 设为 `1` 自动跳过权限确认 |
 | `CLAUDE_PROXY` | — | 仅 Claude Code CLI 使用的代理 URL |
@@ -181,6 +184,8 @@ bash install.sh
 
 The script automatically detects the environment, installs dependencies, builds the frontend, registers CLI tools, and optionally starts the service.
 
+Use `bash install.sh -p <password>` to install without a terminal. Add `-y` to start the service after installation. CLI links go in `/usr/local/bin` by default, then `~/.local/bin` if the default is unwritable. Set `RCC_BIN_DIR` to choose another directory. Run `rcc-server log` to follow `~/.rcc/server.log`.
+
 **Language**: the installer, `rcc-tui` and `remotecc` default to Chinese.
 
 ```bash
@@ -201,7 +206,7 @@ RCC_LANG=en bash install.sh        # same effect via environment variable
 
 | Item | Requirement |
 |------|-------------|
-| Node.js | >= 18, v24 recommended |
+| Node.js | >= 20, v24 recommended |
 | OS | Linux / macOS |
 | Agent CLI | Install at least one: Claude Code (`npm install -g @anthropic-ai/claude-code`), Codex (`npm install -g @openai/codex`), or Grok |
 | Memory | >= 512MB |
@@ -231,6 +236,7 @@ cd ../client && npm install && npm run build
 | `RC_PASS` | — | Login password (**required**) |
 | `PORT` | `8310` | Listen port |
 | `RCC_BIND_HOST` | all interfaces | Optional listen address, such as `127.0.0.1` |
+| `RCC_BIN_DIR` | `/usr/local/bin` | Directory for installed CLI links. Falls back to `~/.local/bin` when the default is unwritable |
 | `RCC_AGENT` | `claude` | Default agent for new sessions, such as `codex` |
 | `IS_SANDBOX` | — | Set to `1` to skip permission prompts |
 | `CLAUDE_PROXY` | — | Proxy URL used only by the Claude Code CLI |
