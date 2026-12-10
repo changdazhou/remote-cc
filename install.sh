@@ -156,8 +156,14 @@ fi
 # ── Step 2: 自动检测 Agent CLI ────────────────────────────────────────────────
 step "$(L '检测 Agent CLI' 'Detecting agent CLIs')"
 
-CLAUDE_BIN=""
-CODEX_BIN=""
+# 复用服务端解析逻辑，支持本机首选命令和同协议 CLI。
+resolve_installed_agent() {
+  node -e '
+    const { resolveAgentBin } = require(process.argv[1]);
+    const agent = resolveAgentBin(process.argv[2]);
+    if (agent.available) process.stdout.write(agent.command);
+  ' "$SCRIPT_DIR/server/agent-config.js" "$1"
+}
 
 # 自动检测候选路径
 NVM_NODE_DIRS=()
@@ -167,12 +173,14 @@ if [[ -d "$HOME/.nvm/versions/node" ]]; then
 fi
 
 CANDIDATES=(
+  "$(resolve_installed_agent claude)"
   "$(command -v claude 2>/dev/null || true)"
 )
 for v in ${NVM_NODE_DIRS[@]+"${NVM_NODE_DIRS[@]}"}; do
   CANDIDATES+=("$HOME/.nvm/versions/node/$v/bin/claude")
 done
 
+CLAUDE_BIN=""
 for c in "${CANDIDATES[@]}"; do
   if [[ -n "$c" && -x "$c" ]]; then
     CLAUDE_BIN="$c"
@@ -183,12 +191,14 @@ for c in "${CANDIDATES[@]}"; do
 done
 
 CODEX_CANDIDATES=(
+  "$(resolve_installed_agent codex)"
   "$(command -v codex 2>/dev/null || true)"
 )
 for v in ${NVM_NODE_DIRS[@]+"${NVM_NODE_DIRS[@]}"}; do
   CODEX_CANDIDATES+=("$HOME/.nvm/versions/node/$v/bin/codex")
 done
 
+CODEX_BIN=""
 for c in "${CODEX_CANDIDATES[@]}"; do
   if [[ -n "$c" && -x "$c" ]]; then
     CODEX_BIN="$c"
@@ -270,8 +280,11 @@ fi
 # ── Step 6: 写入 Agent 路径配置 ───────────────────────────────────────────────
 step "$(L '写入配置' 'Writing configuration')"
 
-DEFAULT_AGENT="claude"
-[[ -z "$CLAUDE_BIN" && -n "$CODEX_BIN" ]] && DEFAULT_AGENT="codex"
+DEFAULT_AGENT="${RCC_AGENT:-}"
+if [[ -z "$DEFAULT_AGENT" ]]; then
+  DEFAULT_AGENT="claude"
+  [[ -z "$CLAUDE_BIN" && -n "$CODEX_BIN" ]] && DEFAULT_AGENT="codex"
+fi
 
 ENV_FILE="$SCRIPT_DIR/.env"
 # rcc-server 用 source 加载 .env：含特殊字符的值用单引号包裹，避免密码里的空格、$、反引号被 shell 解释

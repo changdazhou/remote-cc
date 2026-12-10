@@ -53,7 +53,6 @@ CLAUDE_NO_PROXY="${CLAUDE_NO_PROXY:-}"
 CODEX_NO_PROXY="${CODEX_NO_PROXY:-}"
 GROK_NO_PROXY="${GROK_NO_PROXY:-}"
 AGENT_NO_PROXY="${AGENT_NO_PROXY:-}"
-ONEAPI_AUTH_TOKEN="${ONEAPI_AUTH_TOKEN:-}"
 IS_SANDBOX="${IS_SANDBOX:-}"
 
 # 自动检测 node 路径
@@ -83,7 +82,7 @@ is_running() {
   if [ -n "$lp" ] && is_rcc_pid "$lp"; then
     return 0
   fi
-  pgrep -f "$SERVER_DIR/proxy\.js" >/dev/null 2>&1
+  pgrep -f "(^|/)(node|nodejs) $SERVER_DIR/proxy\.js$" >/dev/null 2>&1
 }
 
 watchdog_running() {
@@ -92,7 +91,10 @@ watchdog_running() {
 
 port_owner_lines() {
   command -v netstat >/dev/null 2>&1 || return 0
-  netstat -ltnp 2>/dev/null | awk -v port=":$PORT" '$4 ~ port "$" { print }'
+  netstat -ltnp 2>/dev/null | awk -v port=":$PORT" -v host="${RCC_BIND_HOST:-}" '
+    $4 ~ port "$" && (host == "" || $4 == host port || $4 == "[" host "]" port ||
+      $4 == "0.0.0.0" port || $4 == "::" port || $4 == "[::]" port) { print }
+  '
 }
 
 port_in_use() {
@@ -153,7 +155,6 @@ do_watchdog() {
     [[ -n "$CODEX_NO_PROXY"  ]] && export CODEX_NO_PROXY
     [[ -n "$GROK_NO_PROXY"   ]] && export GROK_NO_PROXY
     [[ -n "$AGENT_NO_PROXY"  ]] && export AGENT_NO_PROXY
-    [[ -n "$ONEAPI_AUTH_TOKEN" ]] && export ONEAPI_AUTH_TOKEN
     [[ -n "$IS_SANDBOX"   ]] && export IS_SANDBOX
     "$NODE" "$SERVER_DIR/proxy.js"
     EXIT=$?

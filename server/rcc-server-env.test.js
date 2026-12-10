@@ -9,5 +9,6 @@ test('rcc-server loads the local agent env and preserves provider auth environme
   assert.match(script, /AGENT_ENV_FILE="\$HOME\/\.rcc\/agent\.env"/);
   assert.match(script, /CODEX_HOME="\$\{CODEX_HOME:-\}"/);
   assert.match(script, /\[\[ -n "\$CODEX_HOME" +\]\] && export CODEX_HOME/);
-  assert.match(script, /\[\[ -n "\$ONEAPI_AUTH_TOKEN" +\]\] && export ONEAPI_AUTH_TOKEN/);
+  const loadAgentEnv = script.slice(script.indexOf('AGENT_ENV_FILE='), script.indexOf('\nPORT='));
+  assert.match(loadAgentEnv, /set -a[\s\S]*source [^\n]+"\$AGENT_ENV_FILE"[\s\S]*set \+a/);
 });

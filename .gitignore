@@ -4,6 +4,7 @@ client/dist/
 
 # 运行时数据
 .env
+.env.bak
 *.log
 /tmp/
 

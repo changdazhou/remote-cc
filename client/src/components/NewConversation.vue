@@ -177,7 +177,7 @@ import AppIcon from './AppIcon.vue';
 const { t } = useI18n();
 const props = defineProps({ active: { type: Boolean, default: true } });
 const emit = defineEmits(['start', 'cancel']);
-const agent = ref('claude');
+const agent = ref('');
 const agentStatuses = ref([]);
 const agentLoading = ref(true);
 let agentRefreshTimer = null;

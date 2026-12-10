@@ -622,10 +622,12 @@ server.on('error', err => {
 // 大文件上传/下载可能持续很久，不能套用默认的 5 分钟整请求超时
 server.requestTimeout = 0;
 
-server.listen(PORT, () => {
+const bindHost = process.env.RCC_BIND_HOST || undefined;
+server.listen(PORT, bindHost, () => {
   // 确认端口监听成功后才写入 local.token，避免 watchdog 重试的失败进程覆盖 token
   writeLocalToken();
-  console.log(`RemoteCC  http://0.0.0.0:${PORT}  [proxy]`);
+  const displayHost = bindHost?.includes(':') ? `[${bindHost}]` : bindHost || '0.0.0.0';
+  console.log(`RemoteCC  http://${displayHost}:${PORT}  [proxy]`);
   console.log(`Auth: RC_USER=${process.env.RC_USER || 'admin'}`);
 });
 
